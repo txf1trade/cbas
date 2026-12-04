@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#9b4a92" />
 <title>可轉債系統</title>
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -185,6 +185,25 @@
 </main>
 
 <script>
+// ---- 取消 iPhone 點兩下放大 ----
+// 300ms 內的第二次點擊：阻止預設的放大動作，但照樣觸發按鈕／連結／表頭的點擊
+(() => {
+  let last = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - last < 300 && e.touches.length === 0 && e.changedTouches.length === 1) {
+      e.preventDefault();
+      const el = e.target.closest('button, a, th, select, input');
+      if (el && !/^(SELECT|INPUT)$/.test(el.tagName)) el.click();
+      else if (el) el.focus();
+    }
+    last = now;
+  }, { passive: false });
+  document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+  // iOS 的雙指縮放手勢也一併取消
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+})();
+
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => Number(n).toLocaleString('zh-TW');
 const cls = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
