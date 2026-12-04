@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<rect width="512" height="512" fill="#11785a"/>
+<circle cx="256" cy="256" r="230" fill="#138a67"/>
+<g transform="rotate(-10 150 242)">
+<rect x="70" y="144" width="160" height="220" rx="22" fill="#0e6b4f"/>
+<rect x="70" y="132" width="160" height="214" rx="22" fill="#fbf7ee"/>
+<rect x="80" y="142" width="140" height="194" rx="16" fill="none" stroke="#e5dcc8" stroke-width="4"/>
+<text x="150" y="282" text-anchor="middle" font-family="Noto Serif CJK TC, serif" font-weight="900" font-size="118" fill="#1f4fa3">債</text></g>
+<g transform="rotate(10 362 262)">
+<rect x="282" y="164" width="160" height="220" rx="22" fill="#0e6b4f"/>
+<rect x="282" y="152" width="160" height="214" rx="22" fill="#fbf7ee"/>
+<rect x="292" y="162" width="140" height="194" rx="16" fill="none" stroke="#e5dcc8" stroke-width="4"/>
+<text x="362" y="302" text-anchor="middle" font-family="Noto Serif CJK TC, serif" font-weight="900" font-size="118" fill="#c8202f">股</text></g>
+<path d="M 200 418 Q 256 450 312 418" fill="none" stroke="#fbf7ee" stroke-width="12" stroke-linecap="round"/>
+<polygon points="326,408 300,410 316,432" fill="#fbf7ee"/></svg>
