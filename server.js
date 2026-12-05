@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const tpex = process.env.MOCK ? require('./lib/mock') : require('./lib/tpex');
 const { getPrices } = process.env.MOCK ? require('./lib/mock') : require('./lib/prices');
+const { getConversionPrices } = process.env.MOCK ? require('./lib/mock') : require('./lib/conv');
 
 const PORT = process.env.PORT || 3000;
 const CACHE_MS = 10 * 60 * 1000; // 快取 10 分鐘，避免頻繁打 TPEx
@@ -47,6 +48,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/prices') {
       return send(res, 200, await cached('prices', () => getPrices()));
+    }
+    if (url.pathname === '/api/conv') {
+      return send(res, 200, await cached('conv', () => getConversionPrices()));
     }
     if (url.pathname === '/api/put') {
       return send(res, 200, await cached('put', () => tpex.getPutOptions()));
