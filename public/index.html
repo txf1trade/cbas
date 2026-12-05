@@ -65,6 +65,12 @@
   .sec { font-size:11px; padding:0 5px; border-radius:6px; margin-left:4px; vertical-align:1px; }
   .sec.yes { background:#e3f1ff; color:#1a5fa8; } .sec.no { background:#f1f1f1; color:#777; }
   #gbar.active #pxField, #gbar.active input.num { border-color:var(--accent); }
+  #gbar input.num:not(:placeholder-shown) { border-color:var(--accent); }
+  .flabel { font-size:13px; color:var(--muted); margin-left:4px; }
+  .gmore, .fg { display:contents; }
+  #gToggle.on { color:var(--accent); border-color:var(--accent); }
+  .prem { font-variant-numeric:tabular-nums; }
+  .prem.disc { color:var(--down); font-weight:600; }
   .msg { padding:30px; text-align:center; color:var(--muted); }
   .err { color:var(--up); white-space:pre-wrap; text-align:left; }
   a { color:var(--accent); }
@@ -84,6 +90,16 @@
     #instFilter { flex:none; }
     .bar input.num { width:64px; }
     #gbar select { flex:none; }
+    #preset { flex:1 1 0 !important; min-width:0 !important; }
+    .flabel { margin-left:0; min-width:44px; }
+    /* 手機：詳細條件預設收合 */
+    .gmore { display:none; flex-basis:100%; flex-direction:column; gap:6px; }
+    #gbar.open .gmore { display:flex; }
+    .fg { display:flex; gap:6px; align-items:center; }
+    .fg input.num { flex:1 1 0; width:auto; }
+    .fg #gSecured { flex:1 1 0; min-width:0 !important; }
+    .gmore, .fg { min-width:0; width:100%; }
+    .fg #pxField { flex:none; }
     #listed .grow, #put .grow { flex-basis:100%; } /* 搜尋框獨立一行 */
     .summary { gap:6px; }
     .stat { padding:6px 8px; }
@@ -110,6 +126,17 @@
 
 <main>
   <div class="bar" id="gbar">
+    <select id="preset" title="快速選股">
+      <option value="">🔍 快速選股</option>
+      <option value="lowlow">低價低溢價（CB≤110、溢價≤10%）</option>
+      <option value="near">貼近轉換價（溢價 -3%~3%）</option>
+      <option value="disc">折價（溢價&lt;0）</option>
+      <option value="safe">保本附近（CB 100~105）</option>
+      <option value="high">高溢價（&gt;30%）</option>
+    </select>
+    <button class="btn ghost om" id="gToggle">篩選 ▾</button>
+    <div class="gmore" id="gmore">
+    <span class="fg">
     <select id="pxField" title="價格篩選欄位">
       <option value="cbClose">CB 價</option>
       <option value="stkClose">母股</option>
@@ -117,12 +144,22 @@
     <input id="pxMin" class="num" type="number" inputmode="decimal" placeholder="最低" />
     <span class="muted">~</span>
     <input id="pxMax" class="num" type="number" inputmode="decimal" placeholder="最高" />
+    </span>
+    <span class="fg">
+    <span class="flabel">溢價%</span>
+    <input id="prMin" class="num" type="number" inputmode="decimal" placeholder="最低" />
+    <span class="muted">~</span>
+    <input id="prMax" class="num" type="number" inputmode="decimal" placeholder="最高" />
+    </span>
+    <span class="fg">
     <select id="gSecured">
       <option value="all">擔保：全部</option>
       <option value="有擔保">有擔保</option>
       <option value="無擔保">無擔保</option>
     </select>
     <button class="btn ghost" id="gClear" title="清除篩選">✕</button>
+    </span>
+    </div>
   </div>
   <section id="inst">
     <div class="bar">
@@ -214,9 +251,16 @@ const state = { inst: null, listed: null, put: null, prices: null, sort: {} };
 // ---- 價格：母股 = 可轉債代號前 4 碼 ----
 const P = () => state.prices || { cb: {}, stock: {} };
 function withPx(r, cbCode, stockCode) {
-  const cb = P().cb[cbCode], st = P().stock[stockCode];
-  return { ...r, secured: r.secured || secMap()[cbCode] || '', cbCode, cbNoTrade: !!cb?.noTrade, cbClose: cb?.close ?? null, cbChg: cb?.change ?? null, stkClose: st?.close ?? null, stkChg: st?.change ?? null, stkMkt: st?.market || '' };
+  const cb = P().cb[cbCode], st = P().stock[stockCode], cv = state.conv?.map?.[cbCode];
+  const cbClose = cb?.close ?? null, stkClose = st?.close ?? null, convPrice = cv?.convPrice ?? null;
+  // 轉換價值 = 股價 ÷ 轉換價 × 100；溢價率 = CB 價 ÷ 轉換價值 − 1
+  const parity = stkClose && convPrice ? (stkClose / convPrice) * 100 : null;
+  const premium = parity && cbClose ? (cbClose / parity - 1) * 100 : null;
+  return { ...r, secured: r.secured || secMap()[cbCode] || '', cbCode, cbNoTrade: !!cb?.noTrade, cbClose, cbChg: cb?.change ?? null,
+    stkClose, stkChg: st?.change ?? null, stkMkt: st?.market || '', convPrice, convDate: cv?.convDate || '', parity, premium };
 }
+const premTxt = (v) => (v == null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`);
+const prem = (v) => `<span class="prem ${v != null && v < 0 ? 'disc' : ''}">${premTxt(v)}</span>`;
 /** 新上櫃清單沒有 CB 代號：用「股票代號＋發行次數尾數」對應 */
 function findCbCode(stock, series) {
   return stock + (series % 10); // 例：2344 第五次 → 23445
@@ -240,11 +284,16 @@ function gFilter(r) {
   if ((min !== '' || max !== '') && v == null) return false;
   if (min !== '' && v < +min) return false;
   if (max !== '' && v > +max) return false;
+  const pmin = $('#prMin').value, pmax = $('#prMax').value;
+  if ((pmin !== '' || pmax !== '') && r.premium == null) return false;
+  if (pmin !== '' && r.premium < +pmin) return false;
+  if (pmax !== '' && r.premium > +pmax) return false;
   if (sec !== 'all' && r.secured !== sec) return false;
   return true;
 }
-const pxDate = () => (state.prices?.cbDate ? `｜收盤價 ${state.prices.cbDate}` : '');
-const pxLine = (r) => (state.prices ? `<br>股 <span class="${cls(r.stkChg)}">${r.stkClose ?? '-'}</span> · 債 <span class="${cls(r.cbChg)}">${r.cbClose ?? '-'}</span>` : '');
+const pxDate = () => (state.prices?.cbDate ? `｜收盤價 ${state.prices.cbDate}` : '') + (state.conv?.period ? `｜轉換價 ${state.conv.period}` : '');
+const pxLine = (r) => (state.prices ? `<br>股 <span class="${cls(r.stkChg)}">${r.stkClose ?? '-'}</span> · 債 <span class="${cls(r.cbChg)}">${r.cbClose ?? '-'}</span>` : '')
+  + (state.conv ? `<br>轉 ${r.convPrice ?? '-'} · 溢 ${prem(r.premium)}` : '');
 
 // 民國 115/12/04 → Date
 const rocToDate = (s) => { const [y, m, d] = s.split('/').map(Number); return new Date(y + 1911, m - 1, d); };
@@ -299,6 +348,8 @@ const render = {
       { t: '名稱', k: 'name', f: (v, r) => `${esc(v)}${secTag(r.secured)}<span class="sub om">${esc(r.code)}${pxLine(r)}</span>` },
       { t: '母股', k: 'stkClose', r: 1, hm: 1, f: (v, r) => px(v, r.stkChg) },
       { t: 'CB 價', k: 'cbClose', r: 1, hm: 1, f: (v, r) => px(v, r.cbChg) },
+      { t: '轉換價', k: 'convPrice', r: 1, hm: 1, f: (v, r) => (v == null ? '<span class="muted">-</span>' : v.toFixed(2) + (r.parity ? `<span class="sub">價值 ${r.parity.toFixed(1)}</span>` : '')) },
+      { t: '溢價率', k: 'premium', r: 1, hm: 1, f: (v) => prem(v) },
       { t: '外資淨買賣', ts: '外資', k: 'foreignNet', r: 1, f: signed },
       { t: '投信淨買賣', ts: '投信', k: 'trustNet', r: 1, f: signed },
       { t: '自營商淨買賣', ts: '自營', k: 'dealerNet', r: 1, f: signed },
@@ -325,6 +376,8 @@ const render = {
         } },
       { t: '母股', k: 'stkClose', r: 1, hm: 1, f: (v, r) => px(v, r.stkChg) },
       { t: 'CB 價', k: 'cbClose', r: 1, hm: 1, f: (v, r) => px(v, r.cbChg) + `<span class="sub">${esc(r.cbCode)}</span>` },
+      { t: '轉換價', k: 'convPrice', r: 1, hm: 1, f: (v, r) => (v == null ? '<span class="muted">-</span>' : v.toFixed(2) + (r.parity ? `<span class="sub">價值 ${r.parity.toFixed(1)}</span>` : '')) },
+      { t: '溢價率', k: 'premium', r: 1, hm: 1, f: (v) => prem(v) },
       { t: '發行次數', ts: '次數', k: 'series', f: (v, r) => esc(r.seriesText) + (r.kind !== '轉換債' ? ` <span class="pill no">${r.kind}</span>` : '') },
       { t: '擔保', k: 'secured', f: (v) => `<span class="pill ${v === '有擔保' ? 'yes' : 'no'}">${esc(v.replace('擔保', ''))}</span>` },
       { t: '掛牌日期', ts: '掛牌', k: 'listDate', r: 1, f: (v, r) =>
@@ -349,6 +402,8 @@ const render = {
       { t: '名稱', k: 'name', f: (v, r) => `${esc(v)}${secTag(r.secured)}<span class="sub om">${esc(r.code)}${pxLine(r)}</span>` },
       { t: '母股', k: 'stkClose', r: 1, hm: 1, f: (v, r) => px(v, r.stkChg) },
       { t: 'CB 價', k: 'cbClose', r: 1, hm: 1, f: (v, r) => px(v, r.cbChg) + (v != null && v < r.putPrice ? '<span class="sub up">低於賣回價</span>' : '') },
+      { t: '轉換價', k: 'convPrice', r: 1, hm: 1, f: (v, r) => (v == null ? '<span class="muted">-</span>' : v.toFixed(2) + (r.parity ? `<span class="sub">價值 ${r.parity.toFixed(1)}</span>` : '')) },
+      { t: '溢價率', k: 'premium', r: 1, hm: 1, f: (v) => prem(v) },
       { t: '賣回日期', ts: '賣回日', k: 'putDate', f: (v, r) =>
           `<span class="l">${esc(v)}</span><span class="s">${esc(shortRoc(v))}</span><span class="sub om">${days(r.days)}</span>` },
       { t: '距今天數', k: 'days', r: 1, hm: 1, f: days },
@@ -388,10 +443,27 @@ $('#instGo').onclick = () => instQuery(true);
 ['#listedSearch', '#listedRange'].forEach((s) => $(s).addEventListener('input', render.listed));
 ['#putSearch', '#putRange'].forEach((s) => $(s).addEventListener('input', render.put));
 // 共用篩選變動 → 重繪三個分頁
+const PRESETS = {
+  lowlow: { f: 'cbClose', min: '', max: '110', pmin: '', pmax: '10' },
+  near:   { f: 'cbClose', min: '', max: '', pmin: '-3', pmax: '3' },
+  disc:   { f: 'cbClose', min: '', max: '', pmin: '', pmax: '-0.01' },
+  safe:   { f: 'cbClose', min: '100', max: '105', pmin: '', pmax: '' },
+  high:   { f: 'cbClose', min: '', max: '', pmin: '30', pmax: '' },
+};
+$('#preset').addEventListener('input', () => {
+  const p = PRESETS[$('#preset').value]; if (!p) return;
+  $('#pxField').value = p.f; $('#pxMin').value = p.min; $('#pxMax').value = p.max; $('#prMin').value = p.pmin; $('#prMax').value = p.pmax;
+  // 選股時，新上櫃改看全部期間
+  if ($('#listedRange').value !== 'all') $('#listedRange').value = 'all';
+  renderAll();
+});
+$('#gToggle').onclick = () => $('#gbar').classList.toggle('open');
 const renderAll = () => { $('#gbar').classList.toggle('active', $('#pxMin').value !== '' || $('#pxMax').value !== '');
+  const n = ['#pxMin', '#pxMax', '#prMin', '#prMax'].filter((s) => $(s).value !== '').length + ($('#gSecured').value !== 'all' ? 1 : 0);
+  $('#gToggle').textContent = n ? `篩選 (${n}) ▾` : '篩選 ▾'; $('#gToggle').classList.toggle('on', n > 0);
   ['inst', 'listed', 'put'].forEach((k) => state[k] && render[k]()); };
-['#pxField', '#pxMin', '#pxMax', '#gSecured'].forEach((s) => $(s).addEventListener('input', renderAll));
-$('#gClear').onclick = () => { $('#pxMin').value = ''; $('#pxMax').value = ''; $('#gSecured').value = 'all'; renderAll(); };
+['#pxField', '#pxMin', '#pxMax', '#prMin', '#prMax', '#gSecured'].forEach((s) => $(s).addEventListener('input', () => { $('#preset').value = ''; renderAll(); }));
+$('#gClear').onclick = () => { ['#pxMin', '#pxMax', '#prMin', '#prMax', '#preset'].forEach((s) => ($(s).value = '')); $('#gSecured').value = 'all'; renderAll(); };
 
 // 切換排序選單時，取消欄位標題的臨時排序
 $('#listedOrder').addEventListener('input', () => { state.sort.listed = null; render.listed(); });
@@ -410,6 +482,11 @@ instQuery(false); // 首次載入：最新一期日報
 load('listed', '/api/listed', '#listedTable').then(() => { state.inst && render.inst(); state.put && render.put(); });
 
 // 價格另外載入，不影響主表；載入後重繪目前資料
+api('/api/conv').then((c) => {
+  state.conv = c;
+  if (c.errors?.length) console.warn('轉換價格部分失敗：', c.errors);
+  ['inst', 'listed', 'put'].forEach((k) => state[k] && render[k]());
+}).catch((e) => console.warn('轉換價格讀取失敗', e));
 api('/api/prices').then((p) => {
   state.prices = p;
   if (p.errors?.length) console.warn('價格資料部分失敗：', p.errors);
