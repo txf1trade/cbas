@@ -59,6 +59,7 @@
   .pill { font-size:12px; padding:1px 7px; border-radius:8px; }
   .pill.yes { background:#e3f1ff; color:#1a5fa8; } .pill.no { background:#f1f1f1; color:#666; }
   .s { display:none; }
+  .tday { display:block; font-size:11px; color:var(--muted); margin-top:1px; }
   input[type=number] { -moz-appearance:textfield; appearance:textfield; }
   input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
   /* ☰ 篩選設定：預設收起 */
@@ -149,6 +150,8 @@
         <option value="all">全部</option>
         <option value="buy">淨買超</option>
         <option value="sell">淨賣超</option>
+        <option value="tbuy">今日買超</option>
+        <option value="tsell">今日賣超</option>
       </select>
       <input id="instSearch" class="grow" placeholder="搜尋代號 / 名稱" type="search" />
     </div>
@@ -297,14 +300,22 @@ const render = {
   inst() {
     const d = state.inst; if (!d) return;
     const q = $('#instSearch').value.trim(), f = $('#instFilter').value;
-    const rows = d.rows.map((r) => withPx(r, r.code, r.code.slice(0, 4)))
-      .filter((r) => (!q || r.code.includes(q) || r.name.includes(q)) && (f === 'all' || (f === 'buy' ? r.totalNet > 0 : r.totalNet < 0)) && gFilter(r));
+    // 週報／月報：另外附上最新一天（日報）的買賣超
+    const tdy = d.type !== 'Daily' && state.today ? state.today : null;
+    const tMap = {};
+    if (tdy) for (const r of tdy.rows) tMap[r.code] = r;
+    const T = (r, k) => tMap[r.code]?.[k] ?? 0;
+    const rows = d.rows.map((r) => ({ ...withPx(r, r.code, r.code.slice(0, 4)),
+        todayNet: T(r, 'totalNet'), todayF: T(r, 'foreignNet'), todayT: T(r, 'trustNet'), todayD: T(r, 'dealerNet') }))
+      .filter((r) => (!q || r.code.includes(q) || r.name.includes(q)) && gFilter(r)
+        && (f === 'all' || (f === 'buy' ? r.totalNet > 0 : f === 'sell' ? r.totalNet < 0
+          : f === 'tbuy' ? (tdy ? r.todayNet : r.totalNet) > 0 : (tdy ? r.todayNet : r.totalNet) < 0)));
     const sum = (k) => rows.reduce((a, r) => a + r[k], 0); // 依篩選結果加總
-    $('#instSummary').innerHTML = [['外資', 'foreignNet'], ['投信', 'trustNet'], ['自營商', 'dealerNet'], ['合計', 'totalNet']]
-      .map(([t, k]) => `<div class="stat"><span>${t}</span><b>${signed(sum(k))}</b></div>`).join('');
+    $('#instSummary').innerHTML = [['外資', 'foreignNet', 'todayF'], ['投信', 'trustNet', 'todayT'], ['自營商', 'dealerNet', 'todayD'], ['合計', 'totalNet', 'todayNet']]
+      .map(([t, k, tk]) => `<div class="stat"><span>${t}</span><b>${signed(sum(k))}</b>${tdy ? `<span class="tday">今日 ${signed(sum(tk))}</span>` : ''}</div>`).join('');
     const label = { Daily: '日報', Weekly: '週報', Monthly: '月報' }[d.type] || '';
     const period = (d.title.match(/^[^三]*?(?=\s*三大法人)/) || [''])[0].trim() || d.date;
-    $('#instMeta').textContent = `${label}｜${period}｜${rows.length === d.rows.length ? '' : rows.length + ' / '}${d.rows.length} 檔｜單位：張${pxDate()}`;
+    $('#instMeta').textContent = `${label}｜${period}｜${rows.length === d.rows.length ? '' : rows.length + ' / '}${d.rows.length} 檔｜單位：張${tdy ? `｜今日＝${tdy.date.slice(5)}` : ''}${pxDate()}`;
     table($('#instTable'), [
       { t: '代號', k: 'code', hm: 1 },
       { t: '名稱', k: 'name', f: (v, r) => `${esc(v)}${secTag(r.secured)}<span class="sub om">${esc(r.code)}${pxLine(r)}</span>` },
@@ -313,7 +324,8 @@ const render = {
       { t: '外資淨買賣', ts: '外資', k: 'foreignNet', r: 1, f: signed },
       { t: '投信淨買賣', ts: '投信', k: 'trustNet', r: 1, f: signed },
       { t: '自營商淨買賣', ts: '自營', k: 'dealerNet', r: 1, f: signed },
-      { t: '三大法人合計', ts: '合計', k: 'totalNet', r: 1, f: (v) => `<b>${signed(v)}</b>` },
+      { t: '三大法人合計', ts: '合計', k: 'totalNet', r: 1, f: (v, r) => `<b>${signed(v)}</b>` + (tdy ? `<span class="sub om">今 ${signed(r.todayNet)}</span>` : '') },
+      ...(tdy ? [{ t: `今日合計（${tdy.date.slice(5)}）`, k: 'todayNet', r: 1, hm: 1, f: (v) => `<b>${signed(v)}</b>` }] : []),
     ], rows, 'inst');
   },
   listed() {
@@ -377,7 +389,13 @@ async function load(key, path, elId) {
 
 // ---- 三大法人：日 / 週 / 月 ----
 let instType = 'Daily';
+/** 最新一天日報：給週報／月報顯示「今日」用（快取 10 分鐘） */
+function loadToday() {
+  if (state.today && Date.now() - state.todayAt < 600000) return Promise.resolve();
+  return api('/api/inst?type=Daily&date=').then((t) => { state.today = t; state.todayAt = Date.now(); }).catch(() => {});
+}
 function instQuery(withDate = true) {
+  if (instType !== 'Daily') loadToday().then(() => state.inst && render.inst());
   let date = '';
   if (withDate) date = instType === 'Monthly' ? ($('#instMonth').value ? $('#instMonth').value + '-01' : '') : $('#instDate').value;
   return load('inst', `/api/inst?type=${instType}&date=${date}`, '#instTable').then(() => {
