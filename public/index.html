@@ -60,6 +60,7 @@
   .pill.yes { background:#e3f1ff; color:#1a5fa8; } .pill.no { background:#f1f1f1; color:#666; }
   .s { display:none; }
   .tday { display:block; font-size:11px; color:var(--muted); margin-top:1px; }
+  .tday { white-space:nowrap; }
   input[type=number] { -moz-appearance:textfield; appearance:textfield; }
   input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
   /* ☰ 篩選設定：預設收起 */
@@ -107,6 +108,14 @@
     .hm { display:none; }               /* 手機隱藏的欄位 */
   }
   @media (min-width: 641px) { .om { display:none; } } /* 只在手機顯示 */
+  /* 更窄的手機（≤380px）：縮小字與間距 */
+  @media (max-width: 380px) {
+    td { padding:7px 4px; font-size:12px; }
+    th { padding:7px 4px; font-size:11px; }
+    th:first-child, td:first-child { padding-left:6px; }
+    .sub { font-size:10px; }
+    .stat { padding:6px; } .stat b { font-size:13px; }
+  }
 </style>
 </head>
 <body>
@@ -219,7 +228,13 @@
 })();
 
 const $ = (s) => document.querySelector(s);
-const fmt = (n) => Number(n).toLocaleString('zh-TW');
+// 手機版：10 萬以上改用「萬」顯示，避免數字太長把欄位擠出畫面
+const isNarrow = () => window.matchMedia('(max-width: 640px)').matches;
+const fmt = (n) => {
+  n = Number(n);
+  if (isNarrow() && Math.abs(n) >= 100000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + '萬';
+  return n.toLocaleString('zh-TW');
+};
 const cls = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
 const signed = (n) => `<span class="${cls(n)}">${n > 0 ? '+' : ''}${fmt(n)}</span>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -436,6 +451,7 @@ document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
   if (!loaded[t]) { loaded[t] = 1; load(t, '/api/' + t, '#' + t + 'Table'); }
 });
 
+window.matchMedia('(max-width: 640px)').addEventListener('change', () => ['inst', 'listed', 'put'].forEach((k) => state[k] && render[k]()));
 instQuery(false); // 首次載入：最新一期日報
 // 新上櫃清單一併載入，提供「有／無擔保」給其他分頁
 load('listed', '/api/listed', '#listedTable').then(() => { state.inst && render.inst(); state.put && render.put(); });
