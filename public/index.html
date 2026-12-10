@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#9b4a92" />
+<title>可轉債系統</title>
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="可轉債" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<style>
+  :root { --bg:#f5f4f7; --card:#fff; --ink:#222; --muted:#888; --accent:#9b4a92; --up:#d62d2d; --down:#16884a; --line:#ebe8ee; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+  body, button, select, input, a, th, td { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font-family: -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif; background:var(--bg); color:var(--ink); font-size:14px; }
+
+  /* 頂部：標題 + 分頁，捲動時固定 */
+  header { padding-top:env(safe-area-inset-top); position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line); display:flex; align-items:center; gap:16px; padding:0 20px; }
+  h1 { font-size:17px; margin:0; color:var(--accent); white-space:nowrap; }
+  nav { display:flex; overflow-x:auto; scrollbar-width:none; }
+  nav::-webkit-scrollbar { display:none; }
+  nav button { border:0; background:none; font-size:14px; padding:14px 12px 11px; cursor:pointer; color:var(--muted); border-bottom:3px solid transparent; white-space:nowrap; }
+  nav button.on { color:var(--ink); border-color:var(--accent); font-weight:600; }
+
+  main { max-width:1100px; margin:0 auto; padding:12px 16px 24px; }
+
+  /* 控制列 */
+  .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  .bar input, .bar select { height:34px; padding:0 8px; border:1px solid #d6d2db; border-radius:8px; font-size:14px; background:#fff; color:var(--ink); min-width:0; }
+  .bar .grow { flex:1 1 140px; }
+  .btn { height:34px; padding:0 14px; border:0; background:var(--accent); color:#fff; border-radius:8px; cursor:pointer; font-size:14px; white-space:nowrap; }
+  .seg { display:inline-flex; border:1px solid var(--accent); border-radius:8px; overflow:hidden; flex:none; }
+  .seg button { height:32px; background:#fff; color:var(--accent); border:0; padding:0 12px; font-size:14px; cursor:pointer; }
+  .seg button.on { background:var(--accent); color:#fff; }
+  .meta { color:var(--muted); font-size:12px; margin:0 2px 8px; }
+
+  /* 合計：一排四格 */
+  .summary { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:10px; }
+  .stat { background:var(--card); border-radius:10px; padding:8px 12px; box-shadow:0 1px 2px rgba(0,0,0,.05); }
+  .stat > span { font-size:12px; color:var(--muted); }
+  .stat b { display:block; font-size:18px; margin-top:2px; font-variant-numeric:tabular-nums; }
+
+  /* 表格 */
+  .card { background:var(--card); border-radius:10px; box-shadow:0 1px 2px rgba(0,0,0,.05); overflow:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th { background:#5f5f66; color:#fff; padding:8px 10px; position:sticky; top:0; cursor:pointer; white-space:nowrap; font-weight:500; font-size:13px; text-align:left; }
+  td { padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  tr:nth-child(even) td { background:#fafafa; }
+  .r { text-align:right; font-variant-numeric:tabular-nums; }
+  .sub { display:block; font-size:11px; color:var(--muted); margin-top:1px; }
+  .up { color:var(--up); } .down { color:var(--down); }
+  .tag { font-size:11px; padding:1px 6px; border-radius:8px; background:#fde8e8; color:var(--up); margin-left:4px; }
+  .tag.new { background:#efe4f5; color:var(--accent); }
+  .pill { font-size:12px; padding:1px 7px; border-radius:8px; }
+  .pill.yes { background:#e3f1ff; color:#1a5fa8; } .pill.no { background:#f1f1f1; color:#666; }
+  .s { display:none; }
+  .tday { display:block; font-size:11px; color:var(--muted); margin-top:1px; }
+  .modeSeg { flex:none; }
+
+  .tday { white-space:nowrap; }
+  input[type=number] { -moz-appearance:textfield; appearance:textfield; }
+  input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+  /* ☰ 篩選設定：預設收起 */
+  .menu { margin-left:auto; position:relative; border:0; background:none; font-size:22px; line-height:1; padding:8px 4px; cursor:pointer; color:var(--ink); }
+  .menu.on { color:var(--accent); }
+  .menu .dot { position:absolute; top:6px; right:0; width:8px; height:8px; border-radius:50%; background:var(--up); }
+  #gbar { display:none; background:var(--card); padding:10px; border-radius:10px; box-shadow:0 1px 2px rgba(0,0,0,.05); }
+  #gbar.open { display:flex; }
+  .muted { color:var(--muted); }
+  .bar input.num { width:78px; flex:none; }
+  .btn.ghost { background:#fff; color:var(--muted); border:1px solid #d6d2db; padding:0 10px; }
+  .sec { font-size:11px; padding:0 5px; border-radius:6px; margin-left:4px; vertical-align:1px; }
+  .sec.yes { background:#e3f1ff; color:#1a5fa8; } .sec.no { background:#f1f1f1; color:#777; }
+  #gbar.active #pxField, #gbar.active input.num { border-color:var(--accent); }
+  .msg { padding:30px; text-align:center; color:var(--muted); }
+  .err { color:var(--up); white-space:pre-wrap; text-align:left; }
+  a { color:var(--accent); }
+
+  /* ---------- 手機 ---------- */
+  @media (max-width: 640px) {
+    header { padding:0 12px; gap:8px; }
+    h1 { font-size:15px; }
+    nav button { padding:12px 8px 9px; font-size:13px; }
+    main { padding:10px 10px 20px; }
+    .bar { gap:6px; margin-bottom:8px; }
+    .bar input, .bar select, .btn { height:32px; font-size:13px; }
+    .seg button { height:30px; padding:0 10px; font-size:13px; }
+    .bar input[type=date], .bar input[type=month] { flex:1 1 0; }
+    .bar select { flex:1 1 auto; min-width:max-content; padding-right:4px; } /* 選單不被壓縮 */
+    .bar .grow { flex:1 1 130px; }
+    #instFilter { flex:none; }
+    .bar input.num { width:64px; }
+    #gbar select { flex:none; }
+    #gbar input.num { flex:1 1 0; width:auto; min-width:0; }
+    #gbar { padding:8px; }
+    #listed .grow, #put .grow { flex-basis:100%; } /* 搜尋框獨立一行 */
+    .summary { gap:6px; }
+    .stat { padding:6px 8px; }
+    .stat > span { font-size:11px; }
+    .stat b { font-size:14px; }
+    th { padding:7px 6px; font-size:12px; }
+    td { padding:7px 5px; font-size:13px; }
+    th:first-child, td:first-child { padding-left:8px; }
+    .l { display:none; } .s { display:inline; }
+    .hm { display:none; }               /* 手機隱藏的欄位 */
+  }
+  @media (min-width: 641px) { .om { display:none; } } /* 只在手機顯示 */
+  /* 更窄的手機（≤380px）：縮小字與間距 */
+  @media (max-width: 380px) {
+    td { padding:7px 4px; font-size:12px; }
+    th { padding:7px 4px; font-size:11px; }
+    th:first-child, td:first-child { padding-left:6px; }
+    .sub { font-size:10px; }
+    .stat { padding:6px; } .stat b { font-size:13px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>📈 可轉債</h1>
+  <nav>
+    <button data-tab="inst" class="on">法人買賣</button>
+    <button data-tab="listed">新上櫃</button>
+    <button data-tab="put">賣回權</button>
+  </nav>
+  <button id="menuBtn" class="menu" title="篩選設定" aria-label="篩選設定">☰<span class="dot" hidden></span></button>
+</header>
+
+<main>
+  <div class="bar" id="gbar">
+    <select id="pxField" title="價格篩選欄位">
+      <option value="cbClose">CB 價</option>
+      <option value="stkClose">母股</option>
+    </select>
+    <input id="pxMin" class="num" type="number" inputmode="decimal" placeholder="最低" />
+    <span class="muted">~</span>
+    <input id="pxMax" class="num" type="number" inputmode="decimal" placeholder="最高" />
+    <select id="gSecured">
+      <option value="all">擔保</option>
+      <option value="有擔保">有擔保</option>
+      <option value="無擔保">無擔保</option>
+    </select>
+    <button class="btn ghost" id="gClear" title="清除篩選">✕</button>
+  </div>
+  <section id="inst">
+    <div class="bar">
+      <div class="seg" id="instType">
+        <button data-v="Daily" class="on">日</button><button data-v="Weekly">週</button><button data-v="Monthly">月</button>
+      </div>
+      <input type="date" id="instDate" title="日報選當天；週報選該週任一天" />
+      <input type="month" id="instMonth" hidden title="月份" />
+      <button class="btn" id="instGo">查詢</button>
+    </div>
+    <div class="bar">
+      <select id="instFilter">
+        <option value="all">全部</option>
+        <option value="buy">淨買超</option>
+        <option value="sell">淨賣超</option>
+        <option value="tbuy">今日買超</option>
+        <option value="tsell">今日賣超</option>
+      </select>
+      <input id="instSearch" class="grow" placeholder="搜尋代號 / 名稱" type="search" />
+      <div class="seg modeSeg"><button data-m="cb">CB</button><button data-m="stock">個股</button></div>
+    </div>
+    <div class="meta" id="instMeta"></div>
+    <div class="summary" id="instSummary"></div>
+    <div class="card" id="instTable"></div>
+  </section>
+
+  <section id="listed" hidden>
+    <div class="bar">
+      <select id="listedRange">
+        <option value="all">全部期間</option>
+        <option value="7">近 7 天</option>
+        <option value="30" selected>近 30 天</option>
+        <option value="90">近 90 天</option>
+        <option value="365">近 1 年</option>
+      </select>
+      <select id="listedOrder">
+        <option value="desc">最新在上</option>
+        <option value="asc">最舊在上</option>
+      </select>
+      <input id="listedSearch" class="grow" placeholder="搜尋代碼 / 公司" type="search" />
+    </div>
+    <div class="meta" id="listedMeta"></div>
+    <div class="card" id="listedTable"></div>
+  </section>
+
+  <section id="put" hidden>
+    <div class="bar">
+      <select id="putRange">
+        <option value="all">全部</option>
+        <option value="30">30 天內</option>
+        <option value="90">90 天內</option>
+        <option value="future">尚未到期</option>
+      </select>
+      <select id="putOrder">
+        <option value="asc">近的在上</option>
+        <option value="desc">遠的在上</option>
+      </select>
+      <input id="putSearch" class="grow" placeholder="搜尋代號 / 名稱" type="search" />
+      <div class="seg modeSeg"><button data-m="cb">CB</button><button data-m="stock">個股</button></div>
+    </div>
+    <div class="meta" id="putMeta"></div>
+    <div class="card" id="putTable"></div>
+  </section>
+</main>
+
+<script>
+// ---- 取消 iPhone 點兩下放大 ----
+// 300ms 內的第二次點擊：阻止預設的放大動作，但照樣觸發按鈕／連結／表頭的點擊
+(() => {
+  let last = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - last < 300 && e.touches.length === 0 && e.changedTouches.length === 1) {
+      e.preventDefault();
+      const el = e.target.closest('button, a, th, select, input');
+      if (el && !/^(SELECT|INPUT)$/.test(el.tagName)) el.click();
+      else if (el) el.focus();
+    }
+    last = now;
+  }, { passive: false });
+  document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+  // iOS 的雙指縮放手勢也一併取消
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+})();
+
+const $ = (s) => document.querySelector(s);
+// 手機版：10 萬以上改用「萬」顯示，避免數字太長把欄位擠出畫面
+const isNarrow = () => window.matchMedia('(max-width: 640px)').matches;
+const fmt = (n) => {
+  n = Number(n);
+  if (isNarrow() && Math.abs(n) >= 100000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + '萬';
+  return n.toLocaleString('zh-TW');
+};
+const cls = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : '');
+const signed = (n) => `<span class="${cls(n)}">${n > 0 ? '+' : ''}${fmt(n)}</span>`;
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const state = { inst: null, listed: null, put: null, prices: null, sort: {} };
+
+// ---- 名稱顯示模式：可轉債 ⇄ 個股（母股）；只改名稱欄，數字不變 ----
+let nameMode = 'cb';
+try { nameMode = localStorage.getItem('nameMode') || 'cb'; } catch {}
+/** 母股名稱：優先用股價資料的名稱，沒有就把 CB 名稱尾端的次數去掉（華邦電五 → 華邦電） */
+const stockName = (r) => P().stock[r.code.slice(0, 4)]?.name
+  || r.name.replace(/[一二三四五六七八九十]+(?=(-?KY)?創?$)/, '').trim() || r.name;
+function nameCell(v, r) {
+  if (nameMode !== 'stock') // CB：維持原本
+    return `${esc(v)}${secTag(r.secured)}<span class="sub om">${esc(r.code)}${pxLine(r)}</span>`;
+  // 個股：只顯示母股名稱、代號、股價
+  const st = state.prices ? `<br>股 <span class="${cls(r.stkChg)}">${r.stkClose ?? '-'}</span>` : '';
+  return `${esc(stockName(r))}<span class="sub om">${esc(r.code.slice(0, 4))}${st}</span>`;
+}
+const nameTitle = () => (nameMode === 'stock' ? '個股' : '名稱');
+
+// ---- 價格：母股 = 可轉債代號前 4 碼 ----
+const P = () => state.prices || { cb: {}, stock: {} };
+function withPx(r, cbCode, stockCode) {
+  const cb = P().cb[cbCode], st = P().stock[stockCode];
+  return { ...r, secured: r.secured || secMap()[cbCode] || '', cbCode, cbNoTrade: !!cb?.noTrade, cbClose: cb?.close ?? null, cbChg: cb?.change ?? null, stkClose: st?.close ?? null, stkChg: st?.change ?? null, stkMkt: st?.market || '' };
+}
+/** 新上櫃清單沒有 CB 代號：用「股票代號＋發行次數尾數」對應 */
+function findCbCode(stock, series) {
+  return stock + (series % 10); // 例：2344 第五次 → 23445
+}
+const px = (v, chg) => (v == null ? '<span class="muted">-</span>'
+  : `<span class="${cls(chg)}">${v.toFixed(2)}</span><span class="sub ${cls(chg)}">${chg == null ? '' : (chg > 0 ? '▲' : chg < 0 ? '▼' : '') + Math.abs(chg).toFixed(2)}</span>`);
+// 擔保對照表：由新上櫃清單（含全部掛牌 CB）建立，key 為 CB 代號
+function secMap() {
+  if (state._secSrc === state.listed) return state._sec || {};
+  const m = {};
+  for (const r of state.listed?.rows || []) m[r.issuerCode + (r.series % 10)] = r.secured;
+  state._secSrc = state.listed; state._sec = m;
+  return m;
+}
+const secTag = (v) => (v === '有擔保' ? '<span class="sec yes">有</span>' : v === '無擔保' ? '<span class="sec no">無</span>' : '');
+
+/** 共用篩選：價格區間 + 有無擔保 */
+function gFilter(r) {
+  const f = $('#pxField').value, min = $('#pxMin').value, max = $('#pxMax').value, sec = $('#gSecured').value;
+  const v = r[f];
+  if ((min !== '' || max !== '') && v == null) return false;
+  if (min !== '' && v < +min) return false;
+  if (max !== '' && v > +max) return false;
+  if (sec !== 'all' && r.secured !== sec) return false;
+  return true;
+}
+const pxDate = () => (state.prices?.cbDate ? `｜收盤價 ${state.prices.cbDate}` : '');
+const pxLine = (r) => (state.prices ? `<br>股 <span class="${cls(r.stkChg)}">${r.stkClose ?? '-'}</span> · 債 <span class="${cls(r.cbChg)}">${r.cbClose ?? '-'}</span>` : '');
+
+// 民國 115/12/04 → Date
+const rocToDate = (s) => { const [y, m, d] = s.split('/').map(Number); return new Date(y + 1911, m - 1, d); };
+const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const shortRoc = (s) => s.replace(/^\d+\//, ''); // 115/12/04 → 12/04
+
+async function api(path) {
+  const r = await fetch(path);
+  const text = await r.text();
+  let j;
+  try { j = JSON.parse(text); }
+  catch { throw new Error(`API ${path.split('?')[0]} 沒有回傳資料（HTTP ${r.status}），可能是函式沒有部署成功`); }
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+/**
+ * cols: { t:標題, ts:手機短標題, k:欄位, r:靠右, f:格式化, hm:手機隱藏 }
+ */
+function table(el, cols, rows, key) {
+  const s = state.sort[key];
+  if (s) rows = [...rows].sort((a, b) => {
+    const x = a[s.k], y = b[s.k];
+    return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y))) * s.dir;
+  });
+  if (!rows.length) { el.innerHTML = '<div class="msg">沒有資料</div>'; return; }
+  const c2 = (c) => [c.r ? 'r' : '', c.hm ? 'hm' : ''].join(' ');
+  const title = (c) => (c.ts ? `<span class="l">${c.t}</span><span class="s">${c.ts}</span>` : c.t);
+  el.innerHTML = `<table><thead><tr>${cols.map((c) => `<th data-k="${c.k}" class="${c2(c)}">${title(c)}${s && s.k === c.k ? (s.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>
+  <tbody>${rows.map((r) => `<tr>${cols.map((c) => `<td class="${c2(c)}">${c.f ? c.f(r[c.k], r) : esc(r[c.k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  el.querySelectorAll('th').forEach((th) => th.onclick = () => {
+    const k = th.dataset.k, cur = state.sort[key];
+    state.sort[key] = { k, dir: cur && cur.k === k ? -cur.dir : -1 };
+    render[key]();
+  });
+}
+
+const render = {
+  inst() {
+    const d = state.inst; if (!d) return;
+    const q = $('#instSearch').value.trim(), f = $('#instFilter').value;
+    // 週報／月報：另外附上最新一天（日報）的買賣超
+    const tdy = d.type !== 'Daily' && state.today ? state.today : null;
+    const tMap = {};
+    if (tdy) for (const r of tdy.rows) tMap[r.code] = r;
+    const T = (r, k) => tMap[r.code]?.[k] ?? 0;
+    const rows = d.rows.map((r) => ({ ...withPx(r, r.code, r.code.slice(0, 4)),
+        todayNet: T(r, 'totalNet'), todayF: T(r, 'foreignNet'), todayT: T(r, 'trustNet'), todayD: T(r, 'dealerNet') }))
+      .filter((r) => (!q || r.code.includes(q) || r.name.includes(q)) && gFilter(r)
+        && (f === 'all' || (f === 'buy' ? r.totalNet > 0 : f === 'sell' ? r.totalNet < 0
+          : f === 'tbuy' ? (tdy ? r.todayNet : r.totalNet) > 0 : (tdy ? r.todayNet : r.totalNet) < 0)));
+    const sum = (k) => rows.reduce((a, r) => a + r[k], 0); // 依篩選結果加總
+    $('#instSummary').innerHTML = [['外資', 'foreignNet', 'todayF'], ['投信', 'trustNet', 'todayT'], ['自營商', 'dealerNet', 'todayD'], ['合計', 'totalNet', 'todayNet']]
+      .map(([t, k, tk]) => `<div class="stat"><span>${t}</span><b>${signed(sum(k))}</b>${tdy ? `<span class="tday">今日 ${signed(sum(tk))}</span>` : ''}</div>`).join('');
+    const label = { Daily: '日報', Weekly: '週報', Monthly: '月報' }[d.type] || '';
+    const period = (d.title.match(/^[^三]*?(?=\s*三大法人)/) || [''])[0].trim() || d.date;
+    $('#instMeta').textContent = `${label}｜${period}｜${rows.length === d.rows.length ? '' : rows.length + ' / '}${d.rows.length} 檔｜單位：張${tdy ? `｜今日＝${tdy.date.slice(5)}` : ''}${pxDate()}`;
+    table($('#instTable'), [
+      { t: '代號', k: 'code', hm: 1, f: (v) => esc(nameMode === 'stock' ? v.slice(0, 4) : v) },
+      { t: nameTitle(), k: 'name', f: nameCell },
+      { t: '母股', k: 'stkClose', r: 1, hm: 1, f: (v, r) => px(v, r.stkChg) },
+      ...(nameMode === 'stock' ? [] : [{ t: 'CB 價', k: 'cbClose', r: 1, hm: 1, f: (v, r) => px(v, r.cbChg) }]),
+      { t: '外資淨買賣', ts: '外資', k: 'foreignNet', r: 1, f: signed },
+      { t: '投信淨買賣', ts: '投信', k: 'trustNet', r: 1, f: signed },
+      { t: '自營商淨買賣', ts: '自營', k: 'dealerNet', r: 1, f: signed },
+      { t: '三大法人合計', ts: '合計', k: 'totalNet', r: 1, f: (v, r) => `<b>${signed(v)}</b>` + (tdy ? `<span class="sub om">今 ${signed(r.todayNet)}</span>` : '') },
+      ...(tdy ? [{ t: `今日合計（${tdy.date.slice(5)}）`, k: 'todayNet', r: 1, hm: 1, f: (v) => `<b>${signed(v)}</b>` }] : []),
+    ], rows, 'inst');
+  },
+  listed() {
+    const d = state.listed; if (!d) return;
+    const q = $('#listedSearch').value.trim(), range = $('#listedRange').value;
+    const dir = $('#listedOrder').value === 'asc' ? 1 : -1;
+    const rows = d.rows
+      .map((r) => ({ ...withPx(r, findCbCode(r.issuerCode, r.series), r.issuerCode), ago: Math.round((today() - rocToDate(r.listDate)) / 864e5) }))
+      .filter((r) => (!q || r.issuerCode.includes(q) || r.company.includes(q))
+        && (range === 'all' || (r.ago >= 0 && r.ago <= +range))
+        && gFilter(r))
+      .sort((a, b) => a.listDate.localeCompare(b.listDate) * dir);
+    $('#listedMeta').textContent = `${rows.length} / ${d.rows.length} 筆${pxDate()}`;
+    const ago = (v) => (v < 0 ? `${-v} 天後` : v === 0 ? '今天' : `${v} 天前`);
+    table($('#listedTable'), [
+      { t: '代碼', k: 'issuerCode', hm: 1 },
+      { t: '公司', k: 'company', f: (v, r) => {
+          const name = r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v);
+          return `<span title="${esc(r.bondName)}">${name}</span><span class="sub om">${esc(r.issuerCode)}${pxLine(r)}</span>`;
+        } },
+      { t: '母股', k: 'stkClose', r: 1, hm: 1, f: (v, r) => px(v, r.stkChg) },
+      { t: 'CB 價', k: 'cbClose', r: 1, hm: 1, f: (v, r) => px(v, r.cbChg) + `<span class="sub">${esc(r.cbCode)}</span>` },
+      { t: '發行次數', ts: '次數', k: 'series', f: (v, r) => esc(r.seriesText) + (r.kind !== '轉換債' ? ` <span class="pill no">${r.kind}</span>` : '') },
+      { t: '擔保', k: 'secured', f: (v) => `<span class="pill ${v === '有擔保' ? 'yes' : 'no'}">${esc(v.replace('擔保', ''))}</span>` },
+      { t: '掛牌日期', ts: '掛牌', k: 'listDate', r: 1, f: (v, r) =>
+          `<span class="l">${esc(v)}</span><span class="s">${esc(shortRoc(v))}</span>` + (r.ago <= 7 && r.ago >= 0 ? '<span class="tag new">新</span>' : '') +
+          `<span class="sub om">${ago(r.ago)}</span>` },
+      { t: '距今', k: 'ago', r: 1, hm: 1, f: ago },
+      { t: '發行資料', k: 'link', hm: 1, f: (v) => (v ? `<a href="${esc(v)}" target="_blank" rel="noopener">連結</a>` : '-') },
+    ], rows, 'listed');
+  },
+  put() {
+    const d = state.put; if (!d) return;
+    const q = $('#putSearch').value.trim(), range = $('#putRange').value;
+    const dir = $('#putOrder').value === 'asc' ? 1 : -1;
+    const rows = d.rows.map((r) => ({ ...withPx(r, r.code, r.code.slice(0, 4)), days: Math.round((rocToDate(r.putDate) - today()) / 864e5) }))
+      .filter((r) => (!q || r.code.includes(q) || r.name.includes(q))
+        && (range === 'all' || (range === 'future' ? r.days >= 0 : r.days >= 0 && r.days <= +range)) && gFilter(r))
+      .sort((a, b) => a.putDate.localeCompare(b.putDate) * dir);
+    $('#putMeta').textContent = `${rows.length} / ${d.rows.length} 筆${pxDate()}`;
+    const days = (v) => (v < 0 ? '已過' : v + ' 天' + (v <= 30 ? '<span class="tag">將屆</span>' : ''));
+    table($('#putTable'), [
+      { t: '代號', k: 'code', hm: 1, f: (v) => esc(nameMode === 'stock' ? v.slice(0, 4) : v) },
+      { t: nameTitle(), k: 'name', f: nameCell },
+      { t: '母股', k: 'stkClose', r: 1, hm: 1, f: (v, r) => px(v, r.stkChg) },
+      ...(nameMode === 'stock' ? [] : [{ t: 'CB 價', k: 'cbClose', r: 1, hm: 1, f: (v, r) => px(v, r.cbChg) + (v != null && v < r.putPrice ? '<span class="sub up">低於賣回價</span>' : '') }]),
+      { t: '賣回日期', ts: '賣回日', k: 'putDate', f: (v, r) =>
+          `<span class="l">${esc(v)}</span><span class="s">${esc(shortRoc(v))}</span><span class="sub om">${days(r.days)}</span>` },
+      { t: '距今天數', k: 'days', r: 1, hm: 1, f: days },
+      { t: '賣回金額', ts: '金額', k: 'putPrice', r: 1, f: (v) => v.toFixed(2) },
+      { t: '賣回收益率(%)', ts: '收益%', k: 'putYield', r: 1, f: (v) => v.toFixed(2) },
+    ], rows, 'put');
+  },
+};
+
+async function load(key, path, elId) {
+  $(elId).innerHTML = '<div class="msg">載入中…</div>';
+  try { state[key] = await api(path); render[key](); }
+  catch (e) { state[key] = null; $(elId).innerHTML = `<div class="msg err">讀取失敗：${esc(e.message)}</div>`; }
+}
+
+// ---- 三大法人：日 / 週 / 月 ----
+let instType = 'Daily';
+/** 最新一天日報：給週報／月報顯示「今日」用（快取 10 分鐘） */
+function loadToday() {
+  if (state.today && Date.now() - state.todayAt < 600000) return Promise.resolve();
+  return api('/api/inst?type=Daily&date=').then((t) => { state.today = t; state.todayAt = Date.now(); }).catch(() => {});
+}
+function instQuery(withDate = true) {
+  if (instType !== 'Daily') loadToday().then(() => state.inst && render.inst());
+  let date = '';
+  if (withDate) date = instType === 'Monthly' ? ($('#instMonth').value ? $('#instMonth').value + '-01' : '') : $('#instDate').value;
+  return load('inst', `/api/inst?type=${instType}&date=${date}`, '#instTable').then(() => {
+    if (!state.inst || withDate) return;
+    const d = state.inst.date.replace(/\//g, '-'); // 同步選擇器為最新一期
+    $('#instDate').value = d; $('#instMonth').value = d.slice(0, 7);
+  });
+}
+document.querySelectorAll('#instType button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('#instType button').forEach((x) => x.classList.toggle('on', x === b));
+  instType = b.dataset.v;
+  $('#instDate').hidden = instType === 'Monthly';
+  $('#instMonth').hidden = instType !== 'Monthly';
+  state.sort.inst = null;
+  instQuery(false); // 切換時先顯示最新一期
+});
+$('#instGo').onclick = () => instQuery(true);
+['#instSearch', '#instFilter'].forEach((s) => $(s).addEventListener('input', render.inst));
+['#listedSearch', '#listedRange'].forEach((s) => $(s).addEventListener('input', render.listed));
+['#putSearch', '#putRange'].forEach((s) => $(s).addEventListener('input', render.put));
+// 共用篩選變動 → 重繪三個分頁
+$('#menuBtn').onclick = () => { $('#gbar').classList.toggle('open'); $('#menuBtn').classList.toggle('on', $('#gbar').classList.contains('open')); };
+const renderAll = () => { $('#gbar').classList.toggle('active', $('#pxMin').value !== '' || $('#pxMax').value !== '');
+  $('#menuBtn .dot').hidden = !($('#pxMin').value !== '' || $('#pxMax').value !== '' || $('#gSecured').value !== 'all');
+  ['inst', 'listed', 'put'].forEach((k) => state[k] && render[k]()); };
+['#pxField', '#pxMin', '#pxMax', '#gSecured'].forEach((s) => $(s).addEventListener('input', renderAll));
+$('#gClear').onclick = () => { $('#pxMin').value = ''; $('#pxMax').value = ''; $('#gSecured').value = 'all'; renderAll(); };
+
+// 切換排序選單時，取消欄位標題的臨時排序
+$('#listedOrder').addEventListener('input', () => { state.sort.listed = null; render.listed(); });
+$('#putOrder').addEventListener('input', () => { state.sort.put = null; render.put(); });
+
+// CB ⇄ 個股：一個按鈕統一切換整張表（名稱、代號、價格欄），法人買賣數字不變
+function setMode(m) {
+  nameMode = m;
+  try { localStorage.setItem('nameMode', m); } catch {}
+  document.querySelectorAll('.modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+  ['inst', 'put'].forEach((k) => state[k] && render[k]());
+}
+document.querySelectorAll('.modeSeg button').forEach((b) => b.onclick = () => setMode(b.dataset.m));
+document.querySelectorAll('.modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.m === nameMode));
+
+const loaded = { inst: 1, listed: 1 };
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('main section').forEach((s) => (s.hidden = s.id !== b.dataset.tab));
+  const t = b.dataset.tab;
+  if (!loaded[t]) { loaded[t] = 1; load(t, '/api/' + t, '#' + t + 'Table'); }
+});
+
+window.matchMedia('(max-width: 640px)').addEventListener('change', () => ['inst', 'listed', 'put'].forEach((k) => state[k] && render[k]()));
+instQuery(false); // 首次載入：最新一期日報
+// 新上櫃清單一併載入，提供「有／無擔保」給其他分頁
+load('listed', '/api/listed', '#listedTable').then(() => { state.inst && render.inst(); state.put && render.put(); });
+
+// 價格另外載入，不影響主表；載入後重繪目前資料
+api('/api/prices').then((p) => {
+  state.prices = p;
+  if (p.errors?.length) console.warn('價格資料部分失敗：', p.errors);
+  ['inst', 'listed', 'put'].forEach((k) => state[k] && render[k]());
+}).catch((e) => console.warn('價格資料讀取失敗', e));
+</script>
+</body>
+</html>
